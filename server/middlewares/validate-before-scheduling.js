@@ -1,4 +1,9 @@
-import { errors } from '@strapi/utils';
+import { relations } from '@strapi/utils';
+import { NotFoundError, ValidationError } from '../utils/errors';
+
+// Polymorphic relations that hold an array
+// (`relations.isAnyToMany` only covers oneToMany/manyToMany).
+const MORPH_TO_MANY = ['morphMany', 'morphToMany'];
 
 const validationMiddleware = async (context, next) => {
 	const { uid, action, params } = context;
@@ -39,7 +44,7 @@ const validationMiddleware = async (context, next) => {
 	});
 
 	if (!draft) {
-		throw new errors.NotFoundError(
+		throw new NotFoundError(
 			`No draft found for ${entitySlug} with documentId "${entityId}"${
 				actionLocale ? ` and locale "${actionLocale}".` : '.'
 			}`
@@ -84,9 +89,9 @@ const validationMiddleware = async (context, next) => {
 
 			// Relations
 			if (attr.type === 'relation') {
-				const many =
-					['oneToMany', 'manyToMany', 'morphToMany'].includes(attr.relation) ||
-					(typeof attr.relation === 'string' && attr.relation.toLowerCase().includes('many'));
+				// Only "to many" relations hold an array; manyToOne/oneToOne/morphOne/morphToOne
+				// hold a single object (or null).
+				const many = relations.isAnyToMany(attr) || MORPH_TO_MANY.includes(attr.relation);
 				if (attr.required && isEmptyValue(value, { multiple: many })) {
 					errs.push({ path: nextPath, message: 'This field is required' });
 				}
@@ -153,7 +158,7 @@ const validationMiddleware = async (context, next) => {
 			const extras = collectRequiredMissing(model, draft);
 			const merged = [...core, ...extras];
 
-			throw new errors.ValidationError(
+			throw new ValidationError(
 				'There are validation errors in your document. Please fix them so you can publish.',
 				{ errors: merged }
 			);
@@ -165,7 +170,7 @@ const validationMiddleware = async (context, next) => {
 	// Enforce required media/relations even if core validator passed
 	const extrasAfterPass = collectRequiredMissing(model, draft);
 	if (extrasAfterPass.length > 0) {
-		throw new errors.ValidationError(
+		throw new ValidationError(
 			'There are validation errors in your document. Please fix them so you can publish.',
 			{ errors: extrasAfterPass }
 		);
