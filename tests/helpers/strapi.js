@@ -83,9 +83,12 @@ export const createConfig = (overrides = {}) => ({
  *   it only has a fake `populate-builder` (see createPopulateBuilder). Pass a
  *   `permission-checker` (createPermissionChecker) to use the permissionService.
  *
- * Like in Strapi, `strapi.plugin(name)` is undefined for plugins other than `publisher` and
- * `content-manager`, and the cron service keeps every job that is added, also when two jobs have
- * the same name (`getCronJobs(name)`).
+ * - `defaultLocale` is the default locale of the i18n plugin (`en`, like in a new Strapi app); pass
+ *   `null` for an app without the i18n plugin.
+ *
+ * Like in Strapi, `strapi.plugin(name)` is undefined for plugins other than `publisher`,
+ * `content-manager` and `i18n`, and the cron service keeps every job that is added, also when two
+ * jobs have the same name (`getCronJobs(name)`).
  */
 export const createStrapi = ({
 	config = createConfig(),
@@ -93,6 +96,7 @@ export const createStrapi = ({
 	contentTypes = {},
 	components = {},
 	contentManagerServices = {},
+	defaultLocale = 'en',
 } = {}) => {
 	const documentServices = {};
 	const documents = vi.fn((uid) => {
@@ -164,6 +168,10 @@ export const createStrapi = ({
 						return cmServices[serviceName];
 					},
 				};
+			}
+			if (name === 'i18n' && defaultLocale !== null) {
+				const locales = { getDefaultLocale: vi.fn(async () => defaultLocale) };
+				return { service: (serviceName) => (serviceName === 'locales' ? locales : undefined) };
 			}
 			return undefined;
 		}),

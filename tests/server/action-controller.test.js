@@ -10,11 +10,12 @@ describe('action controller find', () => {
 	let coreFind;
 	let validatedQuery;
 
-	beforeEach(() => {
+	// The default locale is `en` unless `defaultLocale` is passed (null: no i18n plugin).
+	const setup = ({ defaultLocale } = {}) => {
 		actionService = {
 			find: vi.fn().mockResolvedValue({ results: [{ documentId: 'a1' }], pagination: { page: 1 } }),
 		};
-		const { strapi } = createStrapi({ services: { action: actionService } });
+		const { strapi } = createStrapi({ services: { action: actionService }, defaultLocale });
 		// The controller extends Strapi's real core controller. Validating and sanitizing the query
 		// and output need Strapi's content API, so they are replaced with spies that change what
 		// they get: skipping one of them would change the result.
@@ -31,7 +32,9 @@ describe('action controller find', () => {
 		vi.spyOn(controller, 'sanitizeOutput').mockImplementation(async (results) =>
 			results.map((action) => ({ ...action, sanitized: true }))
 		);
-	});
+	};
+
+	beforeEach(() => setup());
 
 	it("uses Strapi's find without a locale", async () => {
 		const ctx = { query: { filters: { mode: 'publish' } } };
@@ -62,6 +65,30 @@ describe('action controller find', () => {
 			meta: { pagination: { page: 1 } },
 		});
 		expect(coreFind).not.toHaveBeenCalled();
+	});
+
+	it('also returns the actions without a locale for the default locale', async () => {
+		// An action without a locale (e.g. created through the API) runs in the default locale, so the
+		// admin has to find it there to show it and let editors change or cancel it.
+		await controller.find({ query: { filters: { mode: 'publish' }, locale: 'en' } });
+
+		expect(actionService.find).toHaveBeenCalledWith({
+			fields: ['executeAt'],
+			filters: {
+				$and: [{ mode: 'publish' }, { $or: [{ locale: 'en' }, { locale: { $null: true } }] }],
+			},
+		});
+	});
+
+	it('only filters on the locale in an app without the i18n plugin', async () => {
+		setup({ defaultLocale: null });
+
+		await controller.find({ query: { filters: { mode: 'publish' }, locale: 'en' } });
+
+		expect(actionService.find).toHaveBeenCalledWith({
+			fields: ['executeAt'],
+			filters: { $and: [{ mode: 'publish' }, { locale: 'en' }] },
+		});
 	});
 
 	it('keeps long filter lists in the query when it removes the locale', async () => {

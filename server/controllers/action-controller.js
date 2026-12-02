@@ -1,6 +1,16 @@
 import { factories } from '@strapi/strapi';
 
 /**
+ * Filter for the actions that run in this locale. An action without a locale (e.g. created through
+ * the API without one) runs in the default locale (publicationService.toggle), so it is also listed
+ * there. Otherwise the admin couldn't show it, and editors couldn't change or cancel it.
+ */
+const getLocaleFilter = async (strapi, locale) => {
+	const defaultLocale = await strapi.plugin('i18n')?.service('locales').getDefaultLocale();
+	return locale === defaultLocale ? { $or: [{ locale }, { locale: { $null: true } }] } : { locale };
+};
+
+/**
  *  controller
  */
 export default factories.createCoreController('plugin::publisher.action', ({ strapi }) => ({
@@ -30,7 +40,7 @@ export default factories.createCoreController('plugin::publisher.action', ({ str
 			.service('action')
 			.find({
 				...sanitizedQuery,
-				filters: { $and: [sanitizedQuery.filters ?? {}, { locale }] },
+				filters: { $and: [sanitizedQuery.filters ?? {}, await getLocaleFilter(strapi, locale)] },
 			});
 		const sanitizedResults = await this.sanitizeOutput(results, ctx);
 		return this.transformResponse(sanitizedResults, { pagination });
