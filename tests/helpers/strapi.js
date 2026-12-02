@@ -103,7 +103,7 @@ export const createStrapi = ({
 
 	const dbQueries = {};
 	// The last job added per name, and every added job (Strapi's cron service keeps both when a
-	// name is added twice).
+	// name is added twice). Like Strapi's `strapi.cron.jobs`, the list holds `{ name, options, job }`.
 	const cronJobs = {};
 	let scheduledCronJobs = [];
 	const getCronJobs = (name) =>
@@ -120,10 +120,12 @@ export const createStrapi = ({
 			}),
 		},
 		cron: {
-			jobs: cronJobs,
+			get jobs() {
+				return scheduledCronJobs;
+			},
 			add: vi.fn((tasks) => {
 				for (const [name, job] of Object.entries(tasks)) {
-					scheduledCronJobs.push({ name, job });
+					scheduledCronJobs.push({ name, options: job.options, job });
 					cronJobs[name] = job;
 				}
 			}),
