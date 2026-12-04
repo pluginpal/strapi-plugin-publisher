@@ -80,7 +80,8 @@ describe('Scheduling', () => {
 	});
 });
 
-describe('Backdated publishing', () => {
+// Both cases wait for the real one-minute grace period, so run them side by side.
+describe('Backdated publishing', { concurrency: true }, () => {
 	for (const { title, reschedule, executeAt } of [
 		{ title: 'About us', reschedule: false, executeAt: '2024-01-02T03:04:00.000Z' },
 		{ title: 'Contact', reschedule: true, executeAt: '2024-02-03T04:05:00.000Z' },
@@ -98,9 +99,11 @@ describe('Backdated publishing', () => {
 			body.data.locale = 'nl';
 			if (!reschedule) body.data.executeAt = executeAt;
 
+			let saveStartedAt = performance.now();
 			const { data: action } = await api('POST', '/publisher/actions', body);
 			assert.ok(action?.documentId);
 			if (reschedule) {
+				saveStartedAt = performance.now();
 				await api('PUT', `/publisher/actions/${action.documentId}`, { data: { executeAt } });
 			}
 
@@ -110,7 +113,8 @@ describe('Backdated publishing', () => {
 					`${collectionUrl}/${page.documentId}?status=published&locale=nl`
 				);
 				return data?.publishedAt ? data : false;
-			}, 15000);
+			}, 90000);
+			assert.ok(performance.now() - saveStartedAt >= 59000, 'Published before the one-minute delay');
 			assert.equal(new Date(published.publishedAt).toISOString(), executeAt);
 			assert.equal((await getEnglishPage()).status, 'draft');
 

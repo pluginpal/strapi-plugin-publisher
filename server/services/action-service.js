@@ -14,7 +14,7 @@ import logMessage from '../utils/logMessage';
  * clock jitter.
  */
 const STALE_JOB_TOLERANCE_MS = 60 * 1000;
-const OVERDUE_JOB_DELAY_MS = 1000;
+const OVERDUE_JOB_DELAY_MS = 60 * 1000;
 
 export default factories.createCoreService('plugin::publisher.action', ({ strapi }) => ({
 	/**
