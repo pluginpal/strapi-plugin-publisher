@@ -29,9 +29,10 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 		// Cron needs a future time. Delay only the job, not the stored date used as publishedAt.
 		const runAt = isOverdue ? new Date(now + OVERDUE_JOB_DELAY_MS) : executeAt;
 
-		strapi.log.info(logMessage(`Scheduling cron job for action ${action.documentId} at ${runAt.toISOString()}`));
+		const scheduledAt = runAt.toISOString();
+		strapi.log.info(logMessage(`Scheduling cron job for action ${action.documentId} at ${scheduledAt}`));
 
-		strapi.cron.add({
+		const jobs = {
 			[taskName]: {
 				async task() {
 					// Set when this job turned out to be stale, so it can be
@@ -90,7 +91,21 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 				},
 				options: runAt,
 			},
-		});
+		};
+
+		try {
+			strapi.cron.add(jobs);
+		} catch (error) {
+			// Identify the Cloud runner when it appears in the original stack, without logging
+			// the stack, job payload or configuration in this diagnostic.
+			const runner = typeof error?.stack === 'string' && error.stack.includes('cloud-cronjob-runner')
+				? 'cloud-cronjob-runner'
+				: 'unknown';
+			strapi.log.error(logMessage(
+				`Cron registration failed for action ${action.documentId} (runner=${runner}, optionsType=Date, scheduledAt=${scheduledAt}).`
+			));
+			throw error;
+		}
 	},
 
 	/**

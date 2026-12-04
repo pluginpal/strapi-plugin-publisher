@@ -61,6 +61,29 @@ describe('action service', () => {
 		});
 	});
 
+	describe('cron registration failures', () => {
+		it.each([-60000, 600000])('logs the actual run time and rethrows the original error (offset %i ms)', async (offset) => {
+			const now = Date.parse('2026-12-04T10:00:00.000Z');
+			vi.spyOn(Date, 'now').mockReturnValue(now);
+			const executeAt = new Date(now + offset).toISOString();
+			const action = { documentId: 'action-1', mode: 'publish', executeAt };
+			actions.create.mockResolvedValue(action);
+			const error = new Error('private configuration');
+			error.stack = 'Error: private configuration\n at cloud-cronjob-runner/register.js:1:1';
+			strapi.cron.add.mockImplementationOnce(() => { throw error; });
+
+			await expect(service.create({ data: { executeAt } })).rejects.toBe(error);
+
+			const { options } = strapi.cron.add.mock.calls[0][0]['publisherAction_action-1'];
+			expect(options).toEqual(new Date(offset <= 0 ? now + 60000 : now + offset));
+			expect(action.executeAt).toBe(executeAt);
+			expect(strapi.log.error).toHaveBeenCalledWith(expect.stringContaining(
+				`Cron registration failed for action action-1 (runner=cloud-cronjob-runner, optionsType=Date, scheduledAt=${options.toISOString()}).`
+			));
+			expect(strapi.log.error).not.toHaveBeenCalledWith(expect.stringContaining('private configuration'));
+		});
+	});
+
 	describe('update (rescheduling an action)', () => {
 		it('replaces the cron job with one at the new time', async () => {
 			actions.create.mockResolvedValue({ documentId: 'action-1', executeAt: inMinutes(10) });
