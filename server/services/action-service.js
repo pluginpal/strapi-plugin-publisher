@@ -14,6 +14,7 @@ import logMessage from '../utils/logMessage';
  * clock jitter.
  */
 const STALE_JOB_TOLERANCE_MS = 60 * 1000;
+const OVERDUE_JOB_DELAY_MS = 1000;
 
 export default factories.createCoreService('plugin::publisher.action', ({ strapi }) => ({
 	/**
@@ -22,14 +23,13 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 	scheduleCronJob(action) {
 		const taskName = `publisherAction_${action.documentId}`;
 		const executeAt = new Date(action.executeAt);
+		const now = Date.now();
+		const isOverdue = executeAt.getTime() <= now;
 
-		// Check if the execution time is in the future
-		if (executeAt <= new Date()) {
-			strapi.log.warn(logMessage(`Action ${action.documentId} has an executeAt time in the past, skipping cron job creation.`));
-			return;
-		}
+		// Cron needs a future time. Delay only the job, not the stored date used as publishedAt.
+		const runAt = isOverdue ? new Date(now + OVERDUE_JOB_DELAY_MS) : executeAt;
 
-		strapi.log.info(logMessage(`Scheduling cron job for action ${action.documentId} at ${executeAt.toISOString()}`));
+		strapi.log.info(logMessage(`Scheduling cron job for action ${action.documentId} at ${runAt.toISOString()}`));
 
 		strapi.cron.add({
 			[taskName]: {
@@ -55,7 +55,9 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 						// stored value instead of trusting the moment we were woken up.
 						const dueInMs = new Date(currentAction.executeAt).getTime() - Date.now();
 
-						if (dueInMs > STALE_JOB_TOLERANCE_MS) {
+						// An expedited job was already due when it was registered. Any future
+						// timestamp now means the action has been moved, not clock jitter.
+						if (dueInMs > (isOverdue ? 0 : STALE_JOB_TOLERANCE_MS)) {
 							staleAction = currentAction;
 							strapi.log.warn(logMessage(`Action ${action.documentId} is not due yet (executeAt: ${new Date(currentAction.executeAt).toISOString()}), skipping stale cron job and rescheduling it.`));
 							return;
@@ -80,7 +82,7 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 						}
 					}
 				},
-				options: executeAt,
+				options: runAt,
 			},
 		});
 	},

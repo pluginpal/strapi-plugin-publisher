@@ -11,6 +11,7 @@ const { actionData, getDraftArticle, getArticleStatus, getHomepage } = require('
 
 // Soon enough to keep the test fast, late enough to be scheduled instead of executed right away.
 const ACTION_DELAY_MS = 5000;
+const PAGE_UID = 'api::page.page';
 
 const scheduleAction = async (mode, entityId, entitySlug) => {
 	const { data } = await api(
@@ -77,4 +78,46 @@ describe('Scheduling', () => {
 			}
 		);
 	});
+});
+
+describe('Backdated publishing', () => {
+	for (const { title, reschedule, executeAt } of [
+		{ title: 'About us', reschedule: false, executeAt: '2024-01-02T03:04:00.000Z' },
+		{ title: 'Contact', reschedule: true, executeAt: '2024-02-03T04:05:00.000Z' },
+	]) {
+		it(`${reschedule ? 'reschedules' : 'creates'} a past action and preserves its publication date`, async () => {
+			const collectionUrl = `/content-manager/collection-types/${PAGE_UID}`;
+			const getEnglishPage = async () => {
+				const { results } = await api('GET', `${collectionUrl}?locale=en`);
+				return results.find((entry) => entry.title === title);
+			};
+			const page = await getEnglishPage();
+			assert.ok(page?.documentId, `Missing playground page "${title}"`);
+
+			const body = actionData('publish', page.documentId, PAGE_UID);
+			body.data.locale = 'nl';
+			if (!reschedule) body.data.executeAt = executeAt;
+
+			const { data: action } = await api('POST', '/publisher/actions', body);
+			assert.ok(action?.documentId);
+			if (reschedule) {
+				await api('PUT', `/publisher/actions/${action.documentId}`, { data: { executeAt } });
+			}
+
+			const published = await waitFor('the Dutch page to publish without a restart', async () => {
+				const { data } = await api(
+					'GET',
+					`${collectionUrl}/${page.documentId}?status=published&locale=nl`
+				);
+				return data?.publishedAt ? data : false;
+			}, 15000);
+			assert.equal(new Date(published.publishedAt).toISOString(), executeAt);
+			assert.equal((await getEnglishPage()).status, 'draft');
+
+			await waitFor('the executed action to be removed', async () => {
+				const { data: remaining } = await api('GET', '/publisher/actions');
+				return !remaining.some(({ documentId }) => documentId === action.documentId);
+			}, 15000);
+		});
+	}
 });
