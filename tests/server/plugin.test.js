@@ -154,17 +154,14 @@ describe('plugin entry (server/index.js)', () => {
 	});
 
 	it('schedules the existing actions in bootstrap, once all plugins are ready', async () => {
-		const actionService = {
-			find: vi.fn().mockResolvedValue({ results: [] }),
-			scheduleCronJob: vi.fn(),
-		};
-		const { strapi } = createStrapi({ services: { action: actionService } });
+		const { strapi } = createStrapi();
+		const { findMany } = strapi.documents(ACTION_UID);
 
 		plugin.bootstrap({ strapi });
 
-		expect(actionService.find).not.toHaveBeenCalled();
+		expect(findMany).not.toHaveBeenCalled();
 		await new Promise((resolve) => setImmediate(resolve));
-		expect(actionService.find).toHaveBeenCalledOnce();
+		expect(findMany).toHaveBeenCalledOnce();
 	});
 });
 
