@@ -29,9 +29,10 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 			return;
 		}
 
-		strapi.log.info(logMessage(`Scheduling cron job for action ${action.documentId} at ${executeAt.toISOString()}`));
+		const scheduledAt = executeAt.toISOString();
+		strapi.log.info(logMessage(`Scheduling cron job for action ${action.documentId} at ${scheduledAt}`));
 
-		strapi.cron.add({
+		const jobs = {
 			[taskName]: {
 				async task() {
 					// Set when this job turned out to be stale, so it can be
@@ -82,7 +83,21 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 				},
 				options: executeAt,
 			},
-		});
+		};
+
+		try {
+			strapi.cron.add(jobs);
+		} catch (error) {
+			// Identify the Cloud runner when it appears in the original stack, without logging
+			// the stack, job payload or configuration in this diagnostic.
+			const runner = typeof error?.stack === 'string' && error.stack.includes('cloud-cronjob-runner')
+				? 'cloud-cronjob-runner'
+				: 'unknown';
+			strapi.log.error(logMessage(
+				`Cron registration failed for action ${action.documentId} (runner=${runner}, optionsType=Date, scheduledAt=${scheduledAt}).`
+			));
+			throw error;
+		}
 	},
 
 	/**
