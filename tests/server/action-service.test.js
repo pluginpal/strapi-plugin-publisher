@@ -45,13 +45,19 @@ describe('action service', () => {
 			expect(cronJobs['publisherAction_action-1'].options).toEqual(new Date(executeAt));
 		});
 
-		it('does not schedule a cron job for a time in the past', async () => {
-			actions.create.mockResolvedValue({ documentId: 'action-1', executeAt: inMinutes(-1) });
+		it.each([-60000, 0])('delays an already-due action by one minute (offset %i ms)', async (offset) => {
+			const now = Date.parse('2026-12-04T10:00:00.000Z');
+			vi.spyOn(Date, 'now').mockReturnValue(now);
+			const executeAt = new Date(now + offset).toISOString();
+			const action = { documentId: 'action-1', mode: 'publish', executeAt };
+			actions.create.mockResolvedValue(action);
 
-			await service.create({ data: {} });
+			await expect(service.create({ data: { executeAt } })).resolves.toBe(action);
 
-			expect(strapi.cron.add).not.toHaveBeenCalled();
-			expect(strapi.log.warn).toHaveBeenCalledWith(expect.stringContaining('in the past'));
+			expect(getCronJobs('publisherAction_action-1')).toHaveLength(1);
+			expect(cronJobs['publisherAction_action-1'].options).toEqual(new Date(now + 60000));
+			expect(action.executeAt).toBe(executeAt);
+			expect(publicationService.toggle).not.toHaveBeenCalled();
 		});
 	});
 
@@ -85,6 +91,23 @@ describe('action service', () => {
 			expect(actions.update).toHaveBeenCalledWith(
 				expect.objectContaining({ ...params, documentId: 'action-1' })
 			);
+		});
+
+		it('replaces a future job with a delayed job when moved into the past', async () => {
+			const now = Date.parse('2026-12-04T10:00:00.000Z');
+			vi.spyOn(Date, 'now').mockReturnValue(now);
+			actions.create.mockResolvedValue({ documentId: 'action-1', executeAt: inMinutes(10) });
+			await service.create({ data: {} });
+			const executeAt = inMinutes(-10);
+			const action = { documentId: 'action-1', mode: 'publish', executeAt };
+			actions.update.mockResolvedValue(action);
+
+			await expect(service.update('action-1', { data: { executeAt } })).resolves.toBe(action);
+
+			expect(getCronJobs('publisherAction_action-1')).toHaveLength(1);
+			expect(cronJobs['publisherAction_action-1'].options).toEqual(new Date(now + 60000));
+			expect(action.executeAt).toBe(executeAt);
+			expect(publicationService.toggle).not.toHaveBeenCalled();
 		});
 	});
 
@@ -167,6 +190,21 @@ describe('action service', () => {
 			await task();
 
 			expect(publicationService.toggle).toHaveBeenCalledWith(expect.anything(), 'unpublish');
+		});
+
+		it('reschedules an overdue job moved into the future even within the usual tolerance', async () => {
+			actions.create.mockResolvedValue(dueAction({ executeAt: inMinutes(-5) }));
+			await service.create({ data: {} });
+			const task = cronJobs['publisherAction_action-1'].task;
+			const executeAt = inSeconds(30);
+			actions.findOne.mockResolvedValue(dueAction({ executeAt }));
+
+			await task();
+			await flushImmediates();
+
+			expect(publicationService.toggle).not.toHaveBeenCalled();
+			expect(getCronJobs('publisherAction_action-1')).toHaveLength(1);
+			expect(cronJobs['publisherAction_action-1'].options).toEqual(new Date(executeAt));
 		});
 
 		it('skips an action that was deleted in the meantime', async () => {
