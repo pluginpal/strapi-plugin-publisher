@@ -172,7 +172,7 @@ For example, some teams use an environment variable to let only one instance pro
 
 ## Usage
 
-Once the plugin has been installed, configured and enabled a `Publisher` section will be added to the `informations` section of the edit view for all content types (single + collection) that have `draftAndPublish` enabled. The `Publisher` section will provide the ability to schedule publishing and unpublishing of the content type. The content type publication status is checked every minute.
+Once the plugin has been installed, configured and enabled a `Publisher` section will be added to the `informations` section of the edit view for all content types (single + collection) that have `draftAndPublish` enabled. The `Publisher` section will provide the ability to schedule publishing and unpublishing of the content type. Every scheduled date runs at its exact time as a cron job of the Strapi server (see [Enable server cron](#enable-server-cron)). Dates that passed while the server was not running are executed when it starts.
 
 > If the Publisher section does not appear in the admin after the plugin is enabled then a clean rebuild of the admin is required. This can be done by deleting the generated `.cache` and `build` folders and then re-running the `develop` command. 
 
@@ -181,6 +181,12 @@ Once the plugin has been installed, configured and enabled a `Publisher` section
 Scheduling, editing and deleting a (un)publish date requires the same permission as publishing directly: the Content Manager `Publish` permission for that content type (including its conditions and locales) on the user's role. Users without it can't manage scheduled dates through the admin API either, and only see the scheduled dates of content types they are allowed to read.
 
 The Content API routes (`/api/publisher/actions`) are not affected by this; access to them is managed with the Users & Permissions plugin or API token permissions.
+
+### Locales
+
+For content types that are localized with the i18n plugin, every locale of an entry has its own (un)publish dates. The `Publisher` section shows the dates of the locale you are editing, and scheduling a date in one locale doesn't change the other locales.
+
+When you schedule an action through the API, pass the locale in `data.locale`. An action without a locale is executed in the default locale, so the `Publisher` section of the default locale also shows it, and it can be changed or cancelled there.
 
 ### Single Content Type
 

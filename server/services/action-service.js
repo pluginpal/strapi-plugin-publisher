@@ -76,7 +76,13 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 						// the freshly registered job would be removed again.
 						if (staleAction) {
 							setImmediate(() => {
-								getPluginService('action').scheduleCronJob(staleAction);
+								// Nothing catches errors in a setImmediate callback, so an error here would
+								// stop the process. Log it instead.
+								try {
+									getPluginService('action').scheduleCronJob(staleAction);
+								} catch (error) {
+									strapi.log.error(logMessage(`Could not reschedule action ${action.documentId}: ${error.message}`));
+								}
 							});
 						}
 					}
@@ -109,7 +115,8 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 		try {
 			// `strapi.cron.remove` does not throw for an unknown task name, so without
 			// this check the log would claim a removal even on instances that never
-			// registered the job, hiding the fact that a stale job may live elsewhere.
+			// registered the job. That is normal: the job may have been scheduled on
+			// another instance, or never (an executeAt in the past).
 			const hadLocalJob = Array.isArray(strapi.cron.jobs)
 				&& strapi.cron.jobs.some((jobSpec) => jobSpec?.name === taskName);
 
@@ -118,7 +125,7 @@ export default factories.createCoreService('plugin::publisher.action', ({ strapi
 			if (hadLocalJob) {
 				strapi.log.info(logMessage(`Removed cron job for action ${actionDocumentId}`));
 			} else {
-				strapi.log.info(logMessage(`No local cron job found for action ${actionDocumentId}; other instances may still hold a stale job.`));
+				strapi.log.info(logMessage(`No cron job to remove for action ${actionDocumentId} on this instance.`));
 			}
 		} catch (error) {
 			strapi.log.warn(logMessage(`Could not remove cron job ${taskName}: ${error.message}`));
