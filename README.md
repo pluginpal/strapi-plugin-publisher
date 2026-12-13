@@ -210,6 +210,16 @@ Navigate to the entity record that requires its date changed, under the `informa
 
 ![Edit a (un)publish date](https://github.com/PluginPal/strapi-plugin-publisher/blob/master/assets/edit-delete.png?raw=true)
 
+### Cancelling an unsaved date
+
+In the Publisher panel, click **Cancel** to close the publish or unpublish date picker and discard unsaved changes. When adding a date, the panel returns to the button for adding a date. When editing a saved date, the original date reappears and stays scheduled.
+
+![Empty publish date picker with Cancel available and Save disabled](./assets/publish-blank.png)
+
+![Publish date button shown again after cancelling a new date](./assets/publish-cancelled.png)
+
+![Original saved publish date shown again after cancelling an edit](./assets/publish-saved-date-restored.png)
+
 ### Deleting a (un)publish date
 
 Navigate to the entity record that contains the date that should be removed, under the `informations` section click the `Delete (un)publish date` button.

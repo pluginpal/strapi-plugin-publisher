@@ -10,6 +10,7 @@ const ActionButtons = ({
 	isEditing,
 	onEdit,
 	onCreate,
+	onCancel,
 	isCreating,
 	executeAt,
 	onDelete,
@@ -50,19 +51,34 @@ const ActionButtons = ({
 
 	if (isCreating) {
 		return (
-			<Button
-				disabled={isLoading || !executeAt}
-				fullWidth
-				variant="success-light"
-				startIcon={<PaperPlane />}
-				onClick={handleSaveChange}
-				style={{ minHeight: 'auto' }}
-			>
-				{formatMessage({
-					id: getTrad(`action.footer.${mode}.button.save`),
-					defaultMessage: `Save`,
-				})}
-			</Button>
+			<>
+				<Button
+					disabled={isLoading || !executeAt}
+					fullWidth
+					variant="success-light"
+					startIcon={<PaperPlane />}
+					onClick={handleSaveChange}
+					style={{ minHeight: 'auto' }}
+				>
+					{formatMessage({
+						id: getTrad(`action.footer.${mode}.button.save`),
+						defaultMessage: `Save`,
+					})}
+				</Button>
+				<Button
+					type="button"
+					disabled={isLoading}
+					fullWidth
+					variant="tertiary"
+					onClick={onCancel}
+					style={{ minHeight: 'auto' }}
+				>
+					{formatMessage({
+						id: 'app.components.Button.cancel',
+						defaultMessage: 'Cancel',
+					})}
+				</Button>
+			</>
 		);
 	}
 
@@ -118,6 +134,7 @@ ActionButtons.propTypes = {
 	isEditing: PropTypes.bool.isRequired,
 	onEdit: PropTypes.func,
 	onCreate: PropTypes.func,
+	onCancel: PropTypes.func.isRequired,
 	isCreating: PropTypes.bool.isRequired,
 	isLoading: PropTypes.bool.isRequired,
 	onDelete: PropTypes.func,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
 	useRBAC,
 } from '@strapi/strapi/admin';
@@ -13,7 +13,8 @@ const Action = ({ mode, documentId, entitySlug, locale }) => {
 	// State management
 	const [actionId, setActionId] = useState(0);
 	const [isEditing, setIsEditing] = useState(false);
-	const [executeAt, setExecuteAt] = useState(null);
+	const [executeAt, setExecuteAt] = useState<Date | null>(null);
+	const dateBeforeEditing = useRef<Date | null>(null);
 	const [isCreating, setIsCreating] = useState(false);
 	const [isLoading, setIsLoading] = useState(false);
 	const [canPublish, setCanPublish] = useState(true);
@@ -77,12 +78,20 @@ const Action = ({ mode, documentId, entitySlug, locale }) => {
 	}
 
 	const handleOnEdit = () => {
+		dateBeforeEditing.current = executeAt;
 		setIsCreating(true);
 		setIsEditing(false);
 	};
 
 	const handleOnCreate = () => {
+		dateBeforeEditing.current = null;
 		setIsCreating(true);
+	};
+
+	const handleOnCancel = () => {
+		setExecuteAt(dateBeforeEditing.current);
+		setIsCreating(false);
+		setIsEditing(Boolean(actionId));
 	};
 
 	const handleOnSave = async () => {
@@ -141,6 +150,7 @@ const Action = ({ mode, documentId, entitySlug, locale }) => {
 				executeAt={executeAt}
 				canPublish={canPublish}
 				onCreate={handleOnCreate}
+				onCancel={handleOnCancel}
 				onSave={handleOnSave}
 				onDelete={handleOnDelete}
 			/>
